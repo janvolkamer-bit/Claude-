@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14181f">
+<title>Dart Training</title>
+<style>
+  :root {
+    --bg: #14181f; --card: #1d232d; --line: #2a3240; --text: #e8ecf2; --muted: #8b97a8;
+    --accent: #ff9f1c; --good: #3ecf8e; --bad: #ff5c6c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 560px; margin: 0 auto; padding: 12px 16px 40px; }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs button { flex: 1; padding: 10px; border: 1px solid var(--line); background: var(--card);
+    color: var(--muted); border-radius: 10px; font-size: 15px; font-weight: 600; }
+  .tabs button.on { background: var(--accent); color: #1a1200; border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
+  .slots { display: flex; gap: 8px; margin-bottom: 10px; }
+  .slot { flex: 1; text-align: center; padding: 8px 4px; border-radius: 10px; border: 1px dashed var(--line);
+    min-height: 54px; color: var(--muted); }
+  .slot.full { border-style: solid; border-color: var(--accent); color: var(--text); }
+  .slot b { display: block; font-size: 20px; }
+  .slot small { color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent;
+    color: var(--muted); font-size: 14px; }
+  .chip.on { background: var(--accent); color: #1a1200; border-color: var(--accent); font-weight: 600; }
+  .btn { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font-size: 15px; font-weight: 600; }
+  .btn.danger { color: var(--bad); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 8px; text-align: center; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .tip { border-left: 4px solid var(--accent); padding: 8px 10px; margin: 8px 0; background: var(--bg); border-radius: 0 10px 10px 0; }
+  .tip.good { border-color: var(--good); } .tip.bad { border-color: var(--bad); }
+  .tip b { display: block; margin-bottom: 2px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎯 Dart Training</h1>
+  <div class="tabs">
+    <button id="tab-play" class="on">Werfen</button>
+    <button id="tab-stats">Auswertung</button>
+  </div>
+
+  <!-- WERFEN -->
+  <section id="view-play">
+    <div class="card">
+      <h2>Zielfeld (optional)</h2>
+      <div class="row" id="aims" style="margin-top:0"></div>
+    </div>
+    <div class="card">
+      <div class="slots" id="slots"></div>
+      <svg id="board-play" viewBox="-215 -215 430 430"></svg>
+      <div class="row">
+        <button class="btn" id="miss">Daneben / Boden</button>
+        <button class="btn" id="undo">↶ Rückgängig</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0">Tippe auf die Stelle der Scheibe, wo der Pfeil steckt. Nach drei Pfeilen startet automatisch die nächste Runde.</p>
+    </div>
+    <div class="card">
+      <h2>Letzte Runden</h2>
+      <table id="rounds"></table>
+    </div>
+  </section>
+
+  <!-- AUSWERTUNG -->
+  <section id="view-stats" class="hidden">
+    <div class="row" style="margin:0 0 12px">
+      <button class="chip on" data-range="all">Alle Pfeile</button>
+      <button class="chip" data-range="100">Letzte 100</button>
+      <button class="chip" data-range="30">Letzte 30</button>
+    </div>
+    <div class="card">
+      <h2>Wo triffst du?</h2>
+      <svg id="board-stats" viewBox="-215 -215 430 430"></svg>
+      <div class="row">
+        <button class="chip on" data-mode="heat">Heatmap</button>
+        <button class="chip" data-mode="dots">Einzelwürfe</button>
+      </div>
+    </div>
+    <div class="card"><h2>Zahlen</h2><div class="grid" id="stat-grid"></div></div>
+    <div class="card"><h2>Was du trainieren solltest</h2><div id="tips"></div></div>
+    <div class="card" id="aim-card"><h2>Trefferquote je Zielfeld</h2><table id="aim-table"></table></div>
+    <div class="card"><button class="btn danger" id="reset" style="width:100%">Alle Daten löschen</button></div>
+  </section>
+</main>
+
+<script>
+// ---------- Board-Geometrie (mm, Standard-Steeldartscheibe) ----------
+const ORDER = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5]; // im Uhrzeigersinn ab oben
+const R = { db: 6.35, sb: 15.9, tIn: 99, tOut: 107, dIn: 162, dOut: 170 };
+const NS = 'http://www.w3.org/2000/svg';
+
+const pt = (r, deg) => { const a = deg * Math.PI / 180; return [r * Math.sin(a), -r * Math.cos(a)]; };
+const sector = (r1, r2, a0, a1) => {
+  const [x1, y1] = pt(r2, a0), [x2, y2] = pt(r2, a1), [x3, y3] = pt(r1, a1), [x4, y4] = pt(r1, a0);
+  return `M${x1} ${y1}A${r2} ${r2} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r1} ${r1} 0 0 0 ${x4} ${y4}Z`;
+};
+const el = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent && parent.appendChild(e);
+  return e;
+};
+
+// Tippposition -> getroffenes Feld
+function classify(x, y) {
+  const r = Math.hypot(x, y);
+  if (r <= R.db) return { k: 'DB', v: 50 };
+  if (r <= R.sb) return { k: 'SB', v: 25 };
+  if (r > R.dOut) return { k: 'MISS', v: 0 };
+  const deg = (Math.atan2(x, -y) * 180 / Math.PI + 360 + 9) % 360;
+  const n = ORDER[Math.floor(deg / 18) % 20];
+  if (r >= R.tIn && r <= R.tOut) return { k: 'T' + n, v: 3 * n };
+  if (r >= R.dIn) return { k: 'D' + n, v: 2 * n };
+  return { k: 'S' + n, v: n };
+}
+const valueOf = k => k === 'MISS' ? 0 : k === 'DB' ? 50 : k === 'SB' ? 25 : { S: 1, D: 2, T: 3 }[k[0]] * +k.slice(1);
+const label = k => k === 'MISS' ? 'Daneben' : k === 'DB' ? 'Bull' : k === 'SB' ? '25' : k;
+
+// Mittelpunkt eines Zielfeldes (für die Abweichungsanalyse)
+function center(k) {
+  if (k === 'DB' || k === 'SB') return [0, 0];
+  const n = +k.slice(1), deg = ORDER.indexOf(n) * 18;
+  return pt(k[0] === 'T' ? 103 : k[0] === 'D' ? 166 : 133, deg);
+}
+
+// ---------- Scheibe zeichnen ----------
+function drawBoard(svg) {
+  svg.innerHTML = '';
+  el('circle', { r: 212, fill: '#0b0d11' }, svg);
+  ORDER.forEach((n, i) => {
+    const a0 = i * 18 - 9, a1 = a0 + 18, dark = i % 2 === 0;
+    const single = dark ? '#1b1b1b' : '#e9dcb8', ring = dark ? '#c4272f' : '#1f8a4c';
+    const parts = [
+      ['S' + n, R.sb, R.tIn, single], ['T' + n, R.tIn, R.tOut, ring],
+      ['S' + n, R.tOut, R.dIn, single], ['D' + n, R.dIn, R.dOut, ring],
+    ];
+    for (const [k, r1, r2, fill] of parts) {
+      const p = el('path', { d: sector(r1, r2, a0, a1), fill, stroke: '#888', 'stroke-width': .6 }, svg);
+      p.dataset.k = k; p.dataset.base = fill;
+    }
+    const [tx, ty] = pt(190, i * 18);
+    const t = el('text', { x: tx, y: ty, fill: '#e8ecf2', 'font-size': 17, 'font-weight': 700,
+      'text-anchor': 'middle', 'dominant-baseline': 'central', 'pointer-events': 'none' }, svg);
+    t.textContent = n;
+  });
+  const sb = el('circle', { r: R.sb, fill: '#1f8a4c', stroke: '#888', 'stroke-width': .6 }, svg);
+  sb.dataset.k = 'SB'; sb.dataset.base = '#1f8a4c';
+  const db = el('circle', { r: R.db, fill: '#c4272f', stroke: '#888', 'stroke-width': .6 }, svg);
+  db.dataset.k = 'DB'; db.dataset.base = '#c4272f';
+  el('g', { id: 'marks' }, svg);
+}
+
+function boardPoint(svg, ev) {
+  const b = svg.getBoundingClientRect();
+  return [(ev.clientX - b.left) / b.width * 430 - 215, (ev.clientY - b.top) / b.height * 430 - 215];
+}
+
+// ---------- Daten ----------
+const KEY = 'dart-training-v1';
+let state = { darts: [], aim: '' };
+try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+const AIMS = ['', 'T20', 'T19', 'T18', 'DB', 'D20', 'D16', 'D8'];
+const aimLabel = a => a ? (a === 'DB' ? 'Bull' : a) : 'Frei';
+
+// ---------- Werfen ----------
+const boardPlay = document.getElementById('board-play');
+drawBoard(boardPlay);
+
+function addDart(k, x, y) {
+  state.darts.push({ k, x: x == null ? null : Math.round(x * 10) / 10, y: y == null ? null : Math.round(y * 10) / 10,
+    aim: state.aim, t: Date.now() });
+  save(); renderPlay(flash(k));
+}
+function flash(k) { return k; }
+
+boardPlay.addEventListener('click', ev => {
+  const [x, y] = boardPoint(boardPlay, ev);
+  addDart(classify(x, y).k, x, y);
+});
+document.getElementById('miss').onclick = () => addDart('MISS', null, null);
+document.getElementById('undo').onclick = () => { state.darts.pop(); save(); renderPlay(); };
+
+function renderAims() {
+  const box = document.getElementById('aims');
+  box.innerHTML = '';
+  for (const a of AIMS) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (state.aim === a ? ' on' : '');
+    b.textContent = aimLabel(a);
+    b.onclick = () => { state.aim = a; save(); renderAims(); renderPlay(); };
+    box.appendChild(b);
+  }
+}
+
+function renderPlay() {
+  const cur = state.darts.slice(Math.floor(state.darts.length / 3) * 3);
+  // Wenn gerade eine Runde fertig wurde, zeige sie noch an (bis der nächste Pfeil kommt)
+  const justDone = state.darts.length > 0 && cur.length === 0 ? state.darts.slice(-3) : cur;
+  const slots = document.getElementById('slots');
+  slots.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const d = justDone[i];
+    const s = document.createElement('div');
+    s.className = 'slot' + (d ? ' full' : '');
+    s.innerHTML = d ? `<b>${label(d.k)}</b><small>${valueOf(d.k)} Pkt</small>` : `<small>Pfeil ${i + 1}</small>`;
+    slots.appendChild(s);
+  }
+  const marks = boardPlay.querySelector('#marks');
+  marks.innerHTML = '';
+  if (cur.length) cur.forEach((d, i) => {
+    if (d.x == null) return;
+    el('circle', { cx: d.x, cy: d.y, r: 6, fill: '#ff9f1c', stroke: '#000', 'stroke-width': 1.5, 'pointer-events': 'none' }, marks);
+    const t = el('text', { x: d.x, y: d.y, 'font-size': 8, 'font-weight': 800, fill: '#000',
+      'text-anchor': 'middle', 'dominant-baseline': 'central', 'pointer-events': 'none' }, marks);
+    t.textContent = i + 1;
+  });
+  // Ziel markieren
+  if (state.aim) {
+    const [cx, cy] = center(state.aim);
+    el('circle', { cx, cy, r: 9, fill: 'none', stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '3 3', 'pointer-events': 'none' }, marks);
+  }
+  // letzte Runden
+  const rounds = [];
+  for (let i = 0; i + 3 <= state.darts.length; i += 3) rounds.push(state.darts.slice(i, i + 3));
+  const tbl = document.getElementById('rounds');
+  tbl.innerHTML = '<tr><th>#</th><th>Pfeile</th><th>Summe</th></tr>' + rounds.slice(-6).reverse().map((r, j) =>
+    `<tr><td>${rounds.length - j}</td><td>${r.map(d => label(d.k)).join(' · ')}</td><td><b>${r.reduce((s, d) => s + valueOf(d.k), 0)}</b></td></tr>`
+  ).join('') || '';
+  if (!rounds.length) tbl.innerHTML = '<tr><td class="muted">Noch keine komplette Runde.</td></tr>';
+}
+
+// ---------- Auswertung ----------
+const boardStats = document.getElementById('board-stats');
+drawBoard(boardStats);
+let range = 'all', mode = 'heat';
+
+function getDarts() { return range === 'all' ? state.darts : state.darts.slice(-+range); }
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+
+function renderStats() {
+  const ds = getDarts(), n = ds.length;
+  const counts = {};
+  ds.forEach(d => counts[d.k] = (counts[d.k] || 0) + 1);
+
+  // Heatmap / Punkte
+  const max = Math.max(1, ...Object.values(counts));
+  boardStats.querySelectorAll('path,circle[data-k]').forEach(p => {
+    const c = counts[p.dataset.k] || 0;
+    if (mode === 'heat' && c) {
+      const a = .25 + .75 * Math.sqrt(c / max);
+      p.setAttribute('fill', `rgb(${255},${Math.round(200 - 150 * a)},${Math.round(60 - 40 * a)})`);
+    } else {
+      p.setAttribute('fill', p.dataset.base);
+    }
+    p.setAttribute('opacity', mode === 'dots' ? .55 : 1);
+  });
+  const marks = boardStats.querySelector('#marks');
+  marks.innerHTML = '';
+  if (mode === 'dots') ds.forEach(d => d.x != null &&
+    el('circle', { cx: d.x, cy: d.y, r: 3.5, fill: '#ff9f1c', stroke: '#000', 'stroke-width': .8, opacity: .9 }, marks));
+
+  // Zahlen
+  const total = ds.reduce((s, d) => s + valueOf(d.k), 0);
+  const tr = ds.filter(d => d.k[0] === 'T').length, db = ds.filter(d => d.k[0] === 'D' || d.k === 'DB').length;
+  const miss = ds.filter(d => d.k === 'MISS').length;
+  const stat = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  document.getElementById('stat-grid').innerHTML = [
+    stat(n, 'Pfeile'), stat(n ? (total / n * 3).toFixed(1) : '–', 'Ø pro Runde'), stat(n ? (total / n).toFixed(1) : '–', 'Ø pro Pfeil'),
+    stat(pct(tr, n) + '%', 'Triple'), stat(pct(db, n) + '%', 'Doppel / Bull'), stat(pct(miss, n) + '%', 'Daneben'),
+  ].join('');
+
+  // Trefferquote je Zielfeld
+  const byAim = {};
+  ds.filter(d => d.aim).forEach(d => {
+    const a = byAim[d.aim] = byAim[d.aim] || { n: 0, hit: 0, miss: {}, dx: 0, dy: 0, nc: 0, sq: 0 };
+    a.n++;
+    const hit = d.aim === 'DB' ? (d.k === 'DB' || d.k === 'SB') : d.k === d.aim;
+    if (hit) a.hit++; else a.miss[d.k] = (a.miss[d.k] || 0) + 1;
+    if (d.x != null) {
+      const [cx, cy] = center(d.aim);
+      a.dx += d.x - cx; a.dy += d.y - cy; a.nc++;
+      a.sq += (d.x - cx) ** 2 + (d.y - cy) ** 2;
+    }
+  });
+  const aimKeys = Object.keys(byAim);
+  document.getElementById('aim-card').classList.toggle('hidden', !aimKeys.length);
+  document.getElementById('aim-table').innerHTML = '<tr><th>Ziel</th><th>Würfe</th><th>Quote</th><th></th></tr>' +
+    aimKeys.sort((a, b) => byAim[b].n - byAim[a].n).map(k => {
+      const a = byAim[k], p = pct(a.hit, a.n);
+      return `<tr><td><b>${aimLabel(k)}</b></td><td>${a.n}</td><td>${p}%</td><td style="width:35%"><div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
+    }).join('');
+
+  // Empfehlungen
+  const tips = [];
+  const tip = (cls, title, text) => tips.push(`<div class="tip ${cls}"><b>${title}</b>${text}</div>`);
+  if (n < 15) {
+    tip('', 'Noch zu wenig Daten', `Wirf mindestens 15 Pfeile (aktuell ${n}), dann kann ich dir sinnvolle Empfehlungen geben.`);
+  } else {
+    // 1) Schwächstes Zielfeld
+    const ranked = aimKeys.filter(k => byAim[k].n >= 6).sort((a, b) => byAim[a].hit / byAim[a].n - byAim[b].hit / byAim[b].n);
+    if (ranked.length) {
+      const k = ranked[0], a = byAim[k];
+      const topMiss = Object.entries(a.miss).sort((x, y) => y[1] - x[1])[0];
+      tip('bad', `Übe ${aimLabel(k)} mehr`,
+        `Nur ${pct(a.hit, a.n)}% Treffer bei ${a.n} Würfen.` +
+        (topMiss ? ` Du landest am häufigsten in <b style="display:inline">${label(topMiss[0])}</b> (${pct(topMiss[1], a.n)}%).` : ''));
+      if (ranked.length > 1) {
+        const best = ranked[ranked.length - 1];
+        tip('good', `Stärkstes Ziel: ${aimLabel(best)}`, `${pct(byAim[best].hit, byAim[best].n)}% Treffer – das läuft schon gut.`);
+      }
+    } else if (!aimKeys.length) {
+      tip('', 'Tipp: Zielfeld wählen', 'Wähle beim Werfen ein Zielfeld (z. B. T20), dann kann ich Trefferquote und Abweichung pro Ziel auswerten.');
+    }
+    // 2) Systematische Abweichung
+    for (const k of aimKeys) {
+      const a = byAim[k];
+      if (a.nc < 8) continue;
+      const mx = a.dx / a.nc, my = a.dy / a.nc, off = Math.hypot(mx, my), spread = Math.sqrt(a.sq / a.nc);
+      if (off >= 10) {
+        const dir = [Math.abs(mx) > 5 ? (mx > 0 ? 'rechts' : 'links') : '', Math.abs(my) > 5 ? (my > 0 ? 'unten' : 'oben') : ''].filter(Boolean).join(' / ');
+        tip('bad', `Systematisch ${dir} bei ${aimLabel(k)}`,
+          `Dein Streuzentrum liegt im Schnitt ca. ${Math.round(off)} mm neben dem Ziel. Ziele bewusst etwas in die Gegenrichtung, bzw. prüfe Stand und Abwurf.`);
+      } else if (spread > 35) {
+        tip('', `Große Streuung bei ${aimLabel(k)}`, `Im Schnitt ${Math.round(spread)} mm vom Ziel entfernt – Fokus auf gleichmäßigen Bewegungsablauf statt Tempo.`);
+      }
+    }
+    // 3) Allgemeine Quoten
+    if (pct(miss, n) >= 10) tip('bad', 'Zu viele Fehlwürfe', `${pct(miss, n)}% deiner Pfeile landen neben der Scheibe. Etwas langsamer und konzentrierter werfen.`);
+    const doubles = ds.filter(d => d.aim && d.aim[0] === 'D'), dh = doubles.filter(d => d.k === d.aim).length;
+    if (doubles.length >= 6 && pct(dh, doubles.length) < 20) tip('bad', 'Doppelfelder trainieren', `Nur ${pct(dh, doubles.length)}% Doppel-Treffer – fürs Auschecken lohnt sich D16, D8, D20.`);
+    // 4) Selten getroffene Zahlen
+    const sectorHits = {};
+    ds.forEach(d => { if (d.k !== 'MISS' && d.k !== 'SB' && d.k !== 'DB') sectorHits[+d.k.slice(1)] = (sectorHits[+d.k.slice(1)] || 0) + 1; });
+    const cold = ORDER.filter(x => !sectorHits[x]);
+    if (cold.length && cold.length <= 12) tip('', 'Nie getroffene Zahlen', `Noch gar nicht getroffen: ${cold.sort((a, b) => a - b).join(', ')}. Falls du auf alle Zahlen checken willst, ein paar Runden dahin werfen.`);
+    const top = Object.entries(counts).filter(([k]) => k !== 'MISS').sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (top.length) tip('good', 'Deine Lieblingsfelder', top.map(([k, c]) => `${label(k)} (${c}×)`).join(', '));
+  }
+  document.getElementById('tips').innerHTML = tips.join('');
+}
+
+// ---------- UI ----------
+const show = which => {
+  document.getElementById('view-play').classList.toggle('hidden', which !== 'play');
+  document.getElementById('view-stats').classList.toggle('hidden', which !== 'stats');
+  document.getElementById('tab-play').classList.toggle('on', which === 'play');
+  document.getElementById('tab-stats').classList.toggle('on', which === 'stats');
+  which === 'stats' ? renderStats() : renderPlay();
+};
+document.getElementById('tab-play').onclick = () => show('play');
+document.getElementById('tab-stats').onclick = () => show('stats');
+document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => {
+  range = b.dataset.range;
+  document.querySelectorAll('[data-range]').forEach(x => x.classList.toggle('on', x === b));
+  renderStats();
+});
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+  renderStats();
+});
+document.getElementById('reset').onclick = () => {
+  if (confirm('Wirklich alle Würfe löschen?')) { state.darts = []; save(); renderStats(); }
+};
+
+renderAims();
+renderPlay();
+</script>
+</body>
+</html>
