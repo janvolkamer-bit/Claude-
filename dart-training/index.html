@@ -50,6 +50,11 @@
   th { color: var(--muted); font-weight: 600; font-size: 12px; }
   .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--accent); }
+  .zoombar { margin: 8px 0 0; }
+  .zoombar .chip { font-size: 16px; padding: 8px 14px; min-width: 44px; }
+  .pending { display: flex; gap: 8px; align-items: center; min-height: 52px; margin-top: 10px; }
+  .pending .pend-info { flex: 1; min-width: 0; }
+  .pending .btn { flex: none; padding: 10px 14px; }
   .hidden { display: none; }
 </style>
 </head>
@@ -69,12 +74,19 @@
     </div>
     <div class="card">
       <div class="slots" id="slots"></div>
-      <svg id="board-play" viewBox="-215 -215 430 430"></svg>
+      <svg id="board-play" viewBox="-215 -215 430 430" style="touch-action:none"></svg>
+      <div class="row zoombar">
+        <button class="chip" id="zout" aria-label="Verkleinern">−</button>
+        <button class="chip" id="zin" aria-label="Vergrößern">+</button>
+        <button class="chip" id="zfit">Ganz</button>
+        <button class="chip on" id="confirm-toggle">Bestätigen: An</button>
+      </div>
+      <div class="pending" id="pending"></div>
       <div class="row">
         <button class="btn" id="miss">Daneben / Boden</button>
         <button class="btn" id="undo">↶ Rückgängig</button>
       </div>
-      <p class="muted" style="margin:10px 0 0">Tippe auf die Stelle der Scheibe, wo der Pfeil steckt. Nach drei Pfeilen startet automatisch die nächste Runde.</p>
+      <p class="muted" style="margin:10px 0 0">Tippe auf die Scheibe: sie zoomt heran und du setzt das Fadenkreuz genau dahin, wo der Pfeil steckt (nochmal tippen verschiebt es). Mit zwei Fingern zoomen, mit einem Finger verschieben, dann „Speichern“. Nach drei Pfeilen startet automatisch die nächste Runde.</p>
     </div>
     <div class="card">
       <h2>Letzte Runden</h2>
@@ -171,14 +183,22 @@ function drawBoard(svg) {
   el('g', { id: 'marks' }, svg);
 }
 
+// Sichtfenster der Werfen-Scheibe (zoom- und verschiebbar)
+const vb = { x: -215, y: -215, w: 430 };
+let pending = null; // noch nicht gespeicherter Wurf {x, y}
+function clampVB() {
+  vb.w = Math.min(430, Math.max(70, vb.w));
+  vb.x = Math.min(215 - vb.w, Math.max(-215, vb.x));
+  vb.y = Math.min(215 - vb.w, Math.max(-215, vb.y));
+}
 function boardPoint(svg, ev) {
   const b = svg.getBoundingClientRect();
-  return [(ev.clientX - b.left) / b.width * 430 - 215, (ev.clientY - b.top) / b.height * 430 - 215];
+  return [vb.x + (ev.clientX - b.left) / b.width * vb.w, vb.y + (ev.clientY - b.top) / b.height * vb.w];
 }
 
 // ---------- Daten ----------
 const KEY = 'dart-training-v1';
-let state = { darts: [], aim: '' };
+let state = { darts: [], aim: '', confirm: true };
 try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
@@ -196,12 +216,86 @@ function addDart(k, x, y) {
 }
 function flash(k) { return k; }
 
-boardPlay.addEventListener('click', ev => {
-  const [x, y] = boardPoint(boardPlay, ev);
-  addDart(classify(x, y).k, x, y);
+function applyVB() {
+  boardPlay.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.w}`);
+  renderPlay();
+}
+function resetView() { vb.x = -215; vb.y = -215; vb.w = 430; boardPlay.setAttribute('viewBox', '-215 -215 430 430'); }
+function zoomAt(cx, cy, f) {
+  const b = boardPlay.getBoundingClientRect();
+  const fx = (cx - b.left) / b.width, fy = (cy - b.top) / b.height;
+  const px = vb.x + fx * vb.w, py = vb.y + fy * vb.w;
+  const nw = Math.min(430, Math.max(70, vb.w / f));
+  vb.x = px - fx * nw; vb.y = py - fy * nw; vb.w = nw; clampVB();
+}
+function panBy(dx, dy) {
+  const b = boardPlay.getBoundingClientRect();
+  vb.x -= dx / b.width * vb.w; vb.y -= dy / b.height * vb.w; clampVB();
+}
+
+const ptrs = new Map();
+let moved = false, startPt = null;
+boardPlay.addEventListener('pointerdown', e => {
+  try { boardPlay.setPointerCapture(e.pointerId); } catch (err) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) { moved = false; startPt = { x: e.clientX, y: e.clientY }; } else moved = true;
 });
-document.getElementById('miss').onclick = () => addDart('MISS', null, null);
-document.getElementById('undo').onclick = () => { state.darts.pop(); save(); renderPlay(); };
+boardPlay.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    const d0 = Math.hypot(a.x - b.x, a.y - b.y), m0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    p.x = e.clientX; p.y = e.clientY;
+    const d1 = Math.hypot(a.x - b.x, a.y - b.y), m1 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (d0 > 0) zoomAt(m0.x, m0.y, d1 / d0);
+    panBy(m1.x - m0.x, m1.y - m0.y);
+    applyVB();
+    return;
+  }
+  if (!moved && Math.hypot(e.clientX - startPt.x, e.clientY - startPt.y) > 8) moved = true;
+  if (moved && vb.w < 430) { panBy(e.clientX - p.x, e.clientY - p.y); applyVB(); }
+  p.x = e.clientX; p.y = e.clientY;
+});
+const endPtr = e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const tapped = ptrs.size === 1 && !moved && e.type === 'pointerup';
+  ptrs.delete(e.pointerId);
+  if (tapped) tapBoard(e);
+};
+boardPlay.addEventListener('pointerup', endPtr);
+boardPlay.addEventListener('pointercancel', endPtr);
+boardPlay.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2); applyVB(); }, { passive: false });
+
+function tapBoard(e) {
+  const [x, y] = boardPoint(boardPlay, e);
+  if (!state.confirm) { addDart(classify(x, y).k, x, y); return; }
+  if (vb.w >= 430) { vb.w = 150; vb.x = x - 75; vb.y = y - 75; clampVB(); }
+  pending = { x, y };
+  applyVB();
+}
+function confirmPending() {
+  if (!pending) return;
+  const p = pending;
+  pending = null; resetView();
+  addDart(classify(p.x, p.y).k, p.x, p.y);
+}
+function cancelPending() { pending = null; resetView(); renderPlay(); }
+
+document.getElementById('miss').onclick = () => { pending = null; resetView(); addDart('MISS', null, null); };
+document.getElementById('undo').onclick = () => {
+  if (pending) { cancelPending(); return; }
+  state.darts.pop(); save(); renderPlay();
+};
+const zoomCenter = f => { const b = boardPlay.getBoundingClientRect(); zoomAt(b.left + b.width / 2, b.top + b.height / 2, f); applyVB(); };
+document.getElementById('zin').onclick = () => zoomCenter(1.6);
+document.getElementById('zout').onclick = () => zoomCenter(1 / 1.6);
+document.getElementById('zfit').onclick = () => { resetView(); renderPlay(); };
+document.getElementById('confirm-toggle').onclick = () => {
+  state.confirm = !state.confirm; save();
+  if (!state.confirm) { pending = null; resetView(); }
+  renderPlay();
+};
 
 function renderAims() {
   const box = document.getElementById('aims');
@@ -230,17 +324,37 @@ function renderPlay() {
   }
   const marks = boardPlay.querySelector('#marks');
   marks.innerHTML = '';
+  const k = vb.w / 430;
   if (cur.length) cur.forEach((d, i) => {
     if (d.x == null) return;
-    el('circle', { cx: d.x, cy: d.y, r: 6, fill: '#ff9f1c', stroke: '#000', 'stroke-width': 1.5, 'pointer-events': 'none' }, marks);
-    const t = el('text', { x: d.x, y: d.y, 'font-size': 8, 'font-weight': 800, fill: '#000',
+    el('circle', { cx: d.x, cy: d.y, r: 6 * k, fill: '#ff9f1c', stroke: '#000', 'stroke-width': 1.5 * k, 'pointer-events': 'none' }, marks);
+    const t = el('text', { x: d.x, y: d.y, 'font-size': 8 * k, 'font-weight': 800, fill: '#000',
       'text-anchor': 'middle', 'dominant-baseline': 'central', 'pointer-events': 'none' }, marks);
     t.textContent = i + 1;
   });
   // Ziel markieren
   if (state.aim) {
     const [cx, cy] = center(state.aim);
-    el('circle', { cx, cy, r: 9, fill: 'none', stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '3 3', 'pointer-events': 'none' }, marks);
+    el('circle', { cx, cy, r: 9 * k, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 * k, 'stroke-dasharray': `${3 * k} ${3 * k}`, 'pointer-events': 'none' }, marks);
+  }
+  // Fadenkreuz fuer den noch nicht gespeicherten Wurf
+  const pb = document.getElementById('pending');
+  const tg = document.getElementById('confirm-toggle');
+  tg.textContent = 'Bestätigen: ' + (state.confirm ? 'An' : 'Aus');
+  tg.classList.toggle('on', state.confirm);
+  if (pending) {
+    for (const [col, w] of [['#000', 4 * k], ['#fff', 2 * k]]) {
+      el('circle', { cx: pending.x, cy: pending.y, r: 7 * k, fill: 'none', stroke: col, 'stroke-width': w, 'pointer-events': 'none' }, marks);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+        el('line', { x1: pending.x + dx * 4 * k, y1: pending.y + dy * 4 * k, x2: pending.x + dx * 13 * k, y2: pending.y + dy * 13 * k,
+          stroke: col, 'stroke-width': w, 'pointer-events': 'none' }, marks);
+    }
+    const c = classify(pending.x, pending.y);
+    pb.innerHTML = `<span class="pend-info"><b>${label(c.k)}</b> · ${c.v} Pkt</span><button class="btn" id="ok">✓ Speichern</button><button class="btn" id="cancel">✕</button>`;
+    document.getElementById('ok').onclick = confirmPending;
+    document.getElementById('cancel').onclick = cancelPending;
+  } else {
+    pb.innerHTML = '<span class="muted">Tippe auf die Scheibe, wo dein Pfeil steckt.</span>';
   }
   // letzte Runden
   const rounds = [];
