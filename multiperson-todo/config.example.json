@@ -1,0 +1,6 @@
+{
+  "name": "Jan",
+  "script_url": "https://script.google.com/macros/s/DEINE-ID/exec",
+  "secret": "SCHLUESSEL-AUS-SETUP",
+  "sync_seconds": 20
+}
